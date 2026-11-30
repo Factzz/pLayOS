@@ -1,23 +1,22 @@
 #!/bin/bash
 # ==========================================================
-# PLAY OS - OTA Update  (สคริปต์เดียว ตรวจรุ่นเอง)  ->  4.1   build 261217
+# PLAY OS - OTA Update  (สคริปต์เดียว ตรวจรุ่นเอง / อัปเดตสะสม)  ->  4.2   build 261230
 #
 #  ตรวจรุ่นจาก VERSION ใน /opt/system/playos_info.cfg แล้วเลือกแพ็กเกจให้เอง:
-#     แท้   "4.0" / "4.0 B" / "4.0.x"      -> PlayOS4.0-update261217.zip     ("4.0" -> "4.1")
-#     X     "4.0(X)" / "4.0.x(X)"          -> PlayOS4.0.X.-update261217.zip  ("4.0(X)" -> "4.1(X)")
-#     RG    "4.0 RG EDITION" / "4.0.x RG EDITION" -> PlayOS4.0RG-update261217.zip ("4.0 RG EDITION" -> "4.1 RG EDITION")
-#  ไม่อัปเดต (ยกเลิก ไม่แตะอะไรเลย): 4.1 ขึ้นไป, สาย 3.x และเวอร์ชัน/รุ่นอื่น
+#     แท้   "4.0" / "4.0 B" / "4.0.x" / "4.1"        -> PlayOS4.0-update261230.zip     ("4.x" -> "4.2")
+#     X     "4.0(X)" / "4.0.x(X)" / "4.1(X)"         -> PlayOS4.0.X.-update261230.zip  ("4.x(X)" -> "4.2(X)")
+#     RG    "4.0 RG EDITION" / "4.1 RG EDITION"      -> PlayOS4.0RG-update261230.zip   ("4.x RG EDITION" -> "4.2 RG EDITION")
+#  ไม่อัปเดต (ยกเลิก ไม่แตะอะไรเลย): 4.2 ขึ้นไป, สาย 3.x และเวอร์ชัน/รุ่นอื่น
 #
-#  แพ็กเกจ 4.1  (Release tag "4.1")
-#     /opt/oldbits-hub, /opt/apps, /opt/drastic (แท้ + X) หรือ /usr/local/bin/drastic.sh (RG)
-#     คัดลอกทับของเดิมแบบ atomic (ไม่ลบไฟล์อื่นในโฟลเดอร์)  ไม่แตะ EmulationStation
+#  อัปเดตสะสม: ชุดก่อนหน้าที่เครื่องยังไม่มีจะถูกดึงตามไปในรอบเดียว ติดตั้งตามลำดับ:
+#     แท้     : 4.0.1 (tag "4.0B") -> 4.0.2 -> 4.0.3 -> 4.0.4 -> 4.1 -> 4.2
+#     X / RG  : 4.0.2 -> 4.0.3 -> 4.1 -> 4.2   (4.0.1 และ 4.0.4 เป็นของรุ่นแท้เท่านั้น)
+#     ตัวอย่าง: เครื่อง 4.1 ได้แค่ 4.2 / เครื่อง 4.0.3 (แท้) ได้ 4.0.4 -> 4.1 -> 4.2
 #
-#  ชุดก่อนหน้าจะถูกดึงตามไปในรอบเดียว ถ้าเครื่องยังไม่มี:
-#     แท้     : 4.0.1 (tag "4.0B") -> 4.0.2 -> 4.0.3 -> 4.0.4 -> 4.1
-#     X / RG  : 4.0.2 -> 4.0.3 -> 4.1   (4.0.1 และ 4.0.4 เป็นของรุ่นแท้เท่านั้น)
+#  แพ็กเกจแต่ละชุดคัดลอกทับของเดิมแบบ atomic (ไม่ลบไฟล์อื่นในโฟลเดอร์)  ไม่แตะ EmulationStation
 #
 #  ความปลอดภัย: เช็กพื้นที่/สิทธิ์เขียน /boot ก่อน, สำรองไฟล์เดิมทุกไฟล์ที่จะถูกทับ
-#     ไว้ที่ /home/ark/.playos_backup_261217
+#     ไว้ที่ /home/ark/.playos_backup_261230
 #     ถ้าคัดลอกพลาด จะคืนของเดิมและลบไฟล์ใหม่ที่ใส่ไปแล้วให้เอง
 #
 # แถบหลอดบนหน้าจอ: บรรทัดที่ขึ้นต้นด้วย ">>" คือข้อความสถานะ
@@ -32,22 +31,31 @@ INFO_FILE="/opt/system/playos_info.cfg"
 CURRENT_VERSION_RAW=$(grep -m1 '^VERSION=' "$INFO_FILE" 2>/dev/null | cut -d'"' -f2)
 CURRENT_BUILD=$(grep -m1 '^BUILD=' "$INFO_FILE" 2>/dev/null | cut -d'"' -f2 | tr -cd '0-9')
 
-# ===== 4.1 (แพ็กเกจของรุ่นนี้) =====
-NEW_BASE_VERSION="4.1"
-NEW_BUILD=261217
+# ===== 4.2 (ปัจจุบัน / ชุดสุดท้าย) =====
+NEW_BASE_VERSION="4.2"
+NEW_BUILD=261230
+URL_P42="https://github.com/Factzz/pLayOS/releases/download/4.2"
+# ชื่อไฟล์ zip บน Release (ไม่รวม .zip) ลองตามลำดับ -- เลือกตามรุ่นหลังตรวจเวอร์ชัน
+P42_NAMES_GENUINE=("PlayOS4.0-update261230" "PlayOS4_0-update261230")
+P42_NAMES_X=("PlayOS4.0.X.-update261230" "PlayOS4_0_X_-update261230" "PlayOS4.0.X-update261230" "PlayOS4_0_X-update261230")
+P42_NAMES_RG=("PlayOS4.0RG-update261230" "PlayOS4_0RG-update261230")
+P42_NAMES=()
+
+# ===== 4.1 =====
+P41_VERSION="4.1"
+P41_BUILD=261217
 URL_P41="https://github.com/Factzz/pLayOS/releases/download/4.1"
-# ชื่อไฟล์ zip 4.1 บน Release (ไม่รวม .zip) ลองตามลำดับ -- เลือกตามรุ่นหลังตรวจเวอร์ชัน
 P41_NAMES_GENUINE=("PlayOS4.0-update261217" "PlayOS4_0-update261217")
 P41_NAMES_X=("PlayOS4.0.X.-update261217" "PlayOS4_0_X_-update261217" "PlayOS4.0.X-update261217" "PlayOS4_0_X-update261217")
 P41_NAMES_RG=("PlayOS4.0RG-update261217" "PlayOS4_0RG-update261217")
 P41_NAMES=()
 VARIANT_LABEL="PLAY OS"
-CHAIN=0     # 1 = แท้ (ดึง 4.0.1-4.0.4) / 2 = X, RG (ดึง 4.0.2-4.0.3)
+CHAIN=0     # 1 = แท้ (ดึง 4.0.1-4.0.4 + 4.1) / 2 = X, RG (ดึง 4.0.2-4.0.3 + 4.1)
 
 # รูปแบบเวอร์ชันของแต่ละรุ่น
-PATTERN_GENUINE='^4\.0(\.[0-9]+)?([[:space:]\(_-]*B(ETA)?\)?)?$'
-PATTERN_X='^4\.0(\.[0-9]+)?[[:space:]]*\(X\)$'
-PATTERN_RG='^4\.0(\.[0-9]+)?[[:space:]]+RG([[:space:]]+EDITION)?$'
+PATTERN_GENUINE='^4\.[01](\.[0-9]+)?([[:space:]\(_-]*B(ETA)?\)?)?$'
+PATTERN_X='^4\.[01](\.[0-9]+)?[[:space:]]*\(X\)$'
+PATTERN_RG='^4\.[01](\.[0-9]+)?[[:space:]]+RG([[:space:]]+EDITION)?$'
 
 # ===== 4.0.4 =====
 P404_VERSION="4.0.4"
@@ -74,7 +82,7 @@ URL_P401="https://github.com/Factzz/pLayOS/releases/download/4.0B"
 P401_NAMES=("PlayOS4.0-update261203" "PlayOS4_0-update261203")
 GENUINE_PATTERN='^4\.0(\.[0-9]+)?([[:space:]\(_-]*B(ETA)?\)?)?$'   # "4.0", "4.0.1", "4.0 B", "4.0(B)" (ไม่รวม X / RG)
 
-BACKUP_DIR="/home/ark/.playos_backup_261217"
+BACKUP_DIR="/home/ark/.playos_backup_261230"
 ES_CFG="/etc/emulationstation/es_systems.cfg"
 OTG_DEST="/opt/system/Advanced/OTG_fix.sh"
 
@@ -112,24 +120,24 @@ older_than() {  # older_than <ver> <build> : เครื่องนี้ย�
 VERSION_UC=$(echo "$CURRENT_VERSION_RAW" | tr '[:lower:]' '[:upper:]')
 VERSION_BASE=$(echo "$CURRENT_VERSION_RAW" | grep -oE '^[0-9]+(\.[0-9]+)*')
 VERSION_MM=$(echo "$VERSION_BASE" | cut -d. -f1,2)
-MODE="cancel"; NEED_P401=0; NEED_P402=0; NEED_P403=0; NEED_P404=0
+MODE="cancel"; NEED_P401=0; NEED_P402=0; NEED_P403=0; NEED_P404=0; NEED_P41=0
 
 # ---- ตรวจรุ่นจากสตริงเวอร์ชัน ----
 if [[ "$VERSION_UC" =~ $PATTERN_X ]]; then
-    VARIANT_LABEL="PLAY OS 4.0(X)"; CHAIN=2; P41_NAMES=("${P41_NAMES_X[@]}")
+    VARIANT_LABEL="PLAY OS 4.x(X)"; CHAIN=2; P41_NAMES=("${P41_NAMES_X[@]}"); P42_NAMES=("${P42_NAMES_X[@]}")
 elif [[ "$VERSION_UC" =~ $PATTERN_RG ]]; then
-    VARIANT_LABEL="PLAY OS 4.0 RG EDITION"; CHAIN=2; P41_NAMES=("${P41_NAMES_RG[@]}")
+    VARIANT_LABEL="PLAY OS 4.x RG EDITION"; CHAIN=2; P41_NAMES=("${P41_NAMES_RG[@]}"); P42_NAMES=("${P42_NAMES_RG[@]}")
 elif [[ "$VERSION_UC" =~ $PATTERN_GENUINE ]]; then
-    VARIANT_LABEL="PLAY OS 4.0"; CHAIN=1; P41_NAMES=("${P41_NAMES_GENUINE[@]}")
+    VARIANT_LABEL="PLAY OS 4.x"; CHAIN=1; P41_NAMES=("${P41_NAMES_GENUINE[@]}"); P42_NAMES=("${P42_NAMES_GENUINE[@]}")
 fi
 
 if [ -z "$VERSION_BASE" ]; then
     CANCEL_MSG="Cannot read current version (yours: UNKNOWN). Update canceled."
-elif [ "$VERSION_MM" != "4.0" ]; then
+elif [ "$VERSION_MM" != "4.0" ] && [ "$VERSION_MM" != "4.1" ]; then
     if [ "${VERSION_BASE%%.*}" = "4" ] && ! ver_lt "$VERSION_BASE" "$NEW_BASE_VERSION"; then
         CANCEL_MSG="Already up to date (v$VERSION_BASE, build $CURRENT_BUILD). Update canceled."
     else
-        CANCEL_MSG="This update only applies to PLAY OS 4.0 (yours: ${CURRENT_VERSION_RAW:-UNKNOWN}). Update canceled."
+        CANCEL_MSG="This update only applies to PLAY OS 4.0 / 4.1 (yours: ${CURRENT_VERSION_RAW:-UNKNOWN}). Update canceled."
     fi
 elif [ "$CHAIN" = "0" ]; then
     CANCEL_MSG="This update is not for this model (yours: ${CURRENT_VERSION_RAW:-UNKNOWN}). Update canceled."
@@ -138,6 +146,7 @@ elif [ "$CURRENT_BUILD" -ge "$NEW_BUILD" ]; then
 else
     MODE="go"
     # ---- ชุดก่อนหน้า: เครื่องที่ยังไม่มีชุดไหน -> ดึงตามไปด้วย ----
+    older_than "$P41_VERSION" "$P41_BUILD" && NEED_P41=1
     older_than "$P403_VERSION" "$P403_BUILD" && NEED_P403=1
     older_than "$P402_VERSION" "$P402_BUILD" && NEED_P402=1
     if [ "$CHAIN" = "1" ]; then      # 4.0.1 และ 4.0.4 เฉพาะรุ่นแท้
@@ -150,7 +159,7 @@ if [ "$MODE" = "cancel" ]; then
     say "$CANCEL_MSG"
     sleep 3; exit 0
 fi
-echo "[mode] update $VARIANT_LABEL  need_4.0.1=$NEED_P401 need_4.0.2=$NEED_P402 need_4.0.3=$NEED_P403 need_4.0.4=$NEED_P404 -> 4.1"
+echo "[mode] update $VARIANT_LABEL  need_4.0.1=$NEED_P401 need_4.0.2=$NEED_P402 need_4.0.3=$NEED_P403 need_4.0.4=$NEED_P404 need_4.1=$NEED_P41 -> 4.2"
 
 
 # ---------- ฟังก์ชันร่วม ----------
@@ -172,7 +181,7 @@ try_get() {  # try_get <url> <ไฟล์ปลายทาง> : ตั้ง 
 #   optional: ถ้าไม่พบบนเซิร์ฟเวอร์ คืนค่า 1 (ไม่หยุดสคริปต์)
 fetch_pkg() {
     local ub="$1" p="$2" opt="$3" out="$STAGE_DIR/$2.zip" n=1 part pct
-    local base=$((5 + PKG_IDX * 8))
+    local base=$((5 + PKG_IDX * 7))
 
     say "Downloading $p.zip... ${base}%"
     try_get "$ub/$p.zip" "$out"
@@ -186,7 +195,7 @@ fetch_pkg() {
     : > "$out"
     while [ "$n" -le 99 ]; do
         part=$(printf '%s.zip.%03d' "$p" "$n")
-        pct=$((base + n)); [ "$pct" -gt $((base + 6)) ] && pct=$((base + 6))
+        pct=$((base + n)); [ "$pct" -gt $((base + 5)) ] && pct=$((base + 5))
         say "Downloading $part... ${pct}%"
         try_get "$ub/$part" "$STAGE_DIR/$part"
         if [ "$GOT" = "1" ]; then
@@ -468,7 +477,7 @@ unpack_pkg() {
 }
 
 run_update() {
-    local zip401="" zip402="" zip403="" zip404="" zip41="" z roots=() root pct zip_mb=0 un_mb=0 need_stage need_root need_boot
+    local zip401="" zip402="" zip403="" zip404="" zip41="" zip42="" z roots=() root pct zip_mb=0 un_mb=0 need_stage need_root need_boot
     local f rel
 
     say "Preparing update files... 5%"
@@ -506,13 +515,19 @@ run_update() {
             fail_exit
         fi
     fi
-    if ! get_package "$URL_P41" zip41 "${P41_NAMES[@]}"; then
-        say "FAILED: 4.1 package not found on server - nothing was changed."
+    if [ "$NEED_P41" = "1" ]; then
+        if ! get_package "$URL_P41" zip41 "${P41_NAMES[@]}"; then
+            say "FAILED: 4.1 package not found on server - nothing was changed."
+            fail_exit
+        fi
+    fi
+    if ! get_package "$URL_P42" zip42 "${P42_NAMES[@]}"; then
+        say "FAILED: 4.2 package not found on server - nothing was changed."
         fail_exit
     fi
 
     say "Verifying packages... 46%"
-    for z in $zip401 $zip402 $zip403 $zip404 $zip41; do
+    for z in $zip401 $zip402 $zip403 $zip404 $zip41 $zip42; do
         if ! unzip -tq "$z" >/dev/null 2>&1; then
             say "Update package is not a valid zip - nothing was changed."
             fail_exit
@@ -538,7 +553,7 @@ run_update() {
 
     # --- แตกแพ็กเกจใน stage ---
     say "Unpacking packages... 50%"
-    local root401="" root402="" root403="" root404="" root41="" pkg_has_otg=0
+    local root401="" root402="" root403="" root404="" root41="" root42="" pkg_has_otg=0
     if [ -n "$zip401" ]; then
         if ! unpack_pkg "$zip401" "$STAGE_DIR/p401"; then say "Failed to unpack 4.0.1 package - nothing was changed."; fail_exit; fi
         root401="$PKG_ROOT"; roots+=("$root401")
@@ -556,8 +571,12 @@ run_update() {
         if ! unpack_pkg "$zip404" "$STAGE_DIR/p404"; then say "Failed to unpack 4.0.4 package - nothing was changed."; fail_exit; fi
         root404="$PKG_ROOT"; roots+=("$root404")
     fi
-    if ! unpack_pkg "$zip41" "$STAGE_DIR/p41"; then say "Failed to unpack 4.1 package - nothing was changed."; fail_exit; fi
-    root41="$PKG_ROOT"; roots+=("$root41")      # 4.1 ใส่ทีหลังสุด -> ทับชุดก่อนหน้า
+    if [ -n "$zip41" ]; then
+        if ! unpack_pkg "$zip41" "$STAGE_DIR/p41"; then say "Failed to unpack 4.1 package - nothing was changed."; fail_exit; fi
+        root41="$PKG_ROOT"; roots+=("$root41")
+    fi
+    if ! unpack_pkg "$zip42" "$STAGE_DIR/p42"; then say "Failed to unpack 4.2 package - nothing was changed."; fail_exit; fi
+    root42="$PKG_ROOT"; roots+=("$root42")      # 4.2 ใส่ทีหลังสุด -> ทับชุดก่อนหน้า
 
     for root in "${roots[@]}"; do
         if [ -n "$(find "$root/boot" -type f 2>/dev/null | head -n 1)" ]; then
@@ -640,7 +659,7 @@ run_update() {
     for z in /opt/linapple/linapple /opt/mupen64plus/mupen64plus /opt/scummvm/scummvm /opt/solarus/solarus-run; do
         [ -f "$z" ] && chmod 755 "$z"
     done
-    # 4.1: DraStic / OldBits Hub (ไฟล์รันได้) + เจ้าของไฟล์
+    # 4.1 / 4.2: DraStic / OldBits Hub (ไฟล์รันได้) + เจ้าของไฟล์
     for z in /opt/drastic/drastic /opt/drastic/drastic.nearest /opt/drastic/drastic.bilinear /opt/drastic/drastic_hotkeys \
              /opt/oldbits-hub/lbhub /opt/oldbits-hub/intro/lbintro /opt/oldbits-hub/assets/r36_launcher.bash /opt/oldbits-hub/assets/lbreport.bash; do
         [ -f "$z" ] && chmod 755 "$z"
@@ -683,7 +702,7 @@ run_update() {
     # --- ประทับเวอร์ชัน (ท้ายสุด) : คงรูปแบบเดิม เช่น "4.0(X)" -> "4.0.2(X)" ---
     say "Finishing... 96%"
     local newver
-    newver=$(echo "$CURRENT_VERSION_RAW" | sed -E "s/^4\.0(\.[0-9]+)?/$NEW_BASE_VERSION/")
+    newver=$(echo "$CURRENT_VERSION_RAW" | sed -E "s/^4\.[01](\.[0-9]+)?/$NEW_BASE_VERSION/")
     cat > "$INFO_FILE" <<EOT
 VERSION="$newver"
 BUILD="$NEW_BUILD"
