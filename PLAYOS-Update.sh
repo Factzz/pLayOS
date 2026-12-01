@@ -250,8 +250,8 @@ reclaim_space() {  # เคลียร์ของที่ลบได้ป�
 
 CREATED_LIST=""
 copy_tree() {  # copy_tree <src_root> : คัดลอกทุกไฟล์ไปที่ / (แบบ atomic ต่อไฟล์) ตั้ง COPY_FAIL=1 ถ้าพลาด
-    local src="$1" f rel dest cnt=0 d
-    COPY_FAIL=0
+    local src="$1" f rel dest cnt=0 d ERRF="${STAGE_DIR:-/tmp}/copy.err"
+    COPY_FAIL=0; COPY_ERR=""
     while IFS= read -r -d '' f; do
         rel="${f#"$src"/}"
         dest="/$rel"
@@ -260,15 +260,23 @@ copy_tree() {  # copy_tree <src_root> : คัดลอกทุกไฟล์�
             while [ ! -d "$d" ] && [ "$d" != "/" ]; do printf '%s\0' "$d" >> "$CREATED_LIST.dirs"; d="$(dirname "$d")"; done
         fi
         if ! mkdir -p "$(dirname "$dest")"; then
-            echo "[copy] mkdir FAILED for $dest"; COPY_FAIL=1; break
+            COPY_ERR="cannot create folder ${dest%/*}"; echo "[copy] mkdir FAILED for $dest"; COPY_FAIL=1; break
         fi
         # จดไฟล์ที่ยังไม่เคยมี (ไว้ลบตอนย้อนกลับ)
         if [ -n "$CREATED_LIST" ] && [ ! -e "$dest" ]; then printf '%s\0' "$dest" >> "$CREATED_LIST"; fi
-        if cp -f "$f" "$dest.pkgnew" && mv -f "$dest.pkgnew" "$dest"; then
+        if cp -f "$f" "$dest.pkgnew" 2>"$ERRF" && mv -f "$dest.pkgnew" "$dest" 2>>"$ERRF"; then
             cnt=$((cnt + 1))
         else
             rm -f "$dest.pkgnew"
-            echo "[copy] FAILED $dest"; COPY_FAIL=1; break
+            # ที่ไม่พอเก็บไฟล์ 2 ชุดพร้อมกัน: ลบของเดิมก่อนแล้วคัดลอกตรงๆ (ของเดิมมีสำรอง .tar ไว้แล้ว ถ้าพลาดจะคืนให้)
+            if [ -f "$dest" ] && rm -f "$dest" 2>"$ERRF" && cp -f "$f" "$dest" 2>"$ERRF"; then
+                cnt=$((cnt + 1)); echo "[copy] replaced in place (no room for 2 copies): $dest"
+            else
+                COPY_ERR="$(tail -n 1 "$ERRF" 2>/dev/null | sed -E 's#^(cp|mv|rm): ##' | cut -c1-80)"
+                [ -n "$COPY_ERR" ] || COPY_ERR="cannot write $dest"
+                echo "[copy] FAILED $dest : $COPY_ERR"; df -Pm / 2>/dev/null | tail -n 1; df -Pi / 2>/dev/null | tail -n 1
+                COPY_FAIL=1; break
+            fi
         fi
     done < <(find "$src" -type f -print0)
     echo "[copy] $cnt file(s) copied from $src (fail=$COPY_FAIL)"
@@ -620,7 +628,7 @@ run_update() {
     unset seen
 
     # --- พื้นที่ที่ระบบต้องใช้จริง = ขนาดไฟล์ใหม่ที่เพิ่มขึ้นจากของเดิม (ไฟล์ที่ทับของเดิมนับเฉพาะส่วนต่าง) ---
-    local net_b=0 nsz osz
+    local net_b=0 nsz osz nfiles=0
     for root in "${roots[@]}"; do
         while IFS= read -r -d '' sf; do
             srel="${sf#"$root"/}"
@@ -628,10 +636,11 @@ run_update() {
             nsz=$(stat -c %s "$sf" 2>/dev/null || echo 0)
             osz=0; [ -f "/$srel" ] && osz=$(stat -c %s "/$srel" 2>/dev/null || echo 0)
             [ "$nsz" -gt "$osz" ] && net_b=$(( net_b + nsz - osz ))
+            nfiles=$(( nfiles + 1 ))
         done < <(find "$root" -type f -print0)
     done
-    need_root=$(( net_b / 1048576 + 25 ))
-    echo "[space] net growth on system=$(( net_b / 1048576 ))MB need root>=${need_root}MB free root=$(avail_mb /)MB"
+    need_root=$(( net_b / 1048576 + nfiles * 4096 / 1048576 + 25 ))      # + ปัดเศษบล็อกของไฟล์เล็กๆ
+    echo "[space] net growth on system=$(( net_b / 1048576 ))MB files=${nfiles} need root>=${need_root}MB free root=$(avail_mb /)MB"; df -Pi / 2>/dev/null | tail -n 1
     if [ "$(avail_mb /)" -lt "$need_root" ] 2>/dev/null; then
         say "Freeing up system space... 52%"
         reclaim_space
@@ -708,7 +717,7 @@ run_update() {
         [ "$COPY_FAIL" = "1" ] && break
     done
     if [ "$COPY_FAIL" = "1" ]; then
-        say "Install failed - restoring previous files..."
+        say "Install failed: ${COPY_ERR:-unknown error} - restoring previous files..."
         local cl="$CREATED_LIST" d
         CREATED_LIST=""
         [ -f "$BACKUP_TAR" ] && tar -C / -xpf "$BACKUP_TAR"        # คืนไฟล์เดิมที่ถูกทับ
@@ -717,7 +726,7 @@ run_update() {
             sort -rz "$cl.dirs" | while IFS= read -r -d '' d; do rmdir "$d" 2>/dev/null; done
         fi
         echo "[rollback] removed $(tr -cd '\0' < "$cl" | wc -c) new file(s)"
-        say "Previous files restored. Update canceled."
+        say "Update canceled (${COPY_ERR:-unknown error}). Previous files restored."
         fail_exit
     fi
     CREATED_LIST=""
