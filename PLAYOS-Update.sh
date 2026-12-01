@@ -17,7 +17,7 @@
 #  แพ็กเกจแต่ละชุดคัดลอกทับของเดิมแบบ atomic (ไม่ลบไฟล์อื่นในโฟลเดอร์)  ไม่แตะ EmulationStation
 #
 #  ความปลอดภัย: เช็กพื้นที่/สิทธิ์เขียน /boot ก่อน, สำรองไฟล์เดิมทุกไฟล์ที่จะถูกทับ
-#     ไว้ที่ /home/ark/.playos_backup_261231
+#     ไว้ที่ /home/ark/.playos_backup_261231 (หรือ /roms ถ้าการ์ดเป็น ext4 และว่างกว่า)
 #     ถ้าคัดลอกพลาด จะคืนของเดิมและลบไฟล์ใหม่ที่ใส่ไปแล้วให้เอง
 #
 # แถบหลอดบนหน้าจอ: บรรทัดที่ขึ้นต้นด้วย ">>" คือข้อความสถานะ
@@ -235,6 +235,18 @@ fetch_pkg() {
 # ==========================================================
 avail_mb() { df -Pm "$1" 2>/dev/null | awk 'NR==2 {print $4}'; }
 fs_id() { stat -c %d "$1" 2>/dev/null; }
+
+reclaim_space() {  # เคลียร์ของที่ลบได้ปลอดภัยบนระบบ (สำรองเก่า/แคช/log เก่า) เมื่อพื้นที่ระบบไม่พอ
+    echo "[reclaim] before: root free=$(avail_mb /)MB"
+    rm -rf /home/ark/.playos_backup_* /roms/.playos_backup_* 2>/dev/null        # สำรองของอัปเดตรอบก่อนๆ (รอบนี้จะสร้างใหม่)
+    command -v apt-get >/dev/null 2>&1 && apt-get clean >/dev/null 2>&1
+    rm -rf /var/cache/apt/archives/*.deb /var/cache/apt/archives/partial/* 2>/dev/null
+    command -v journalctl >/dev/null 2>&1 && journalctl --vacuum-size=2M >/dev/null 2>&1
+    find /var/log -type f \( -name '*.gz' -o -name '*.[0-9]' -o -name '*.old' \) -delete 2>/dev/null
+    rm -rf /var/tmp/* 2>/dev/null
+    sync
+    echo "[reclaim] after: root free=$(avail_mb /)MB"
+}
 
 CREATED_LIST=""
 copy_tree() {  # copy_tree <src_root> : คัดลอกทุกไฟล์ไปที่ / (แบบ atomic ต่อไฟล์) ตั้ง COPY_FAIL=1 ถ้าพลาด
@@ -563,10 +575,6 @@ run_update() {
         say "Not enough free space (need ${need_stage} MB, free $(avail_mb "$STAGE_DIR") MB) - nothing was changed."
         fail_exit
     fi
-    if [ "$(avail_mb /)" -lt "$need_root" ] 2>/dev/null; then
-        say "Not enough free space on system (need ${need_root} MB, free $(avail_mb /) MB) - nothing was changed."
-        fail_exit
-    fi
 
     # --- แตกแพ็กเกจใน stage ---
     say "Unpacking packages... 50%"
@@ -599,6 +607,40 @@ run_update() {
     if ! unpack_pkg "$zipfinal" "$STAGE_DIR/pfinal"; then say "Failed to unpack $NEW_BASE_VERSION package - nothing was changed."; fail_exit; fi
     rootfinal="$PKG_ROOT"; roots+=("$rootfinal")      # ชุดสุดท้ายใส่ทีหลังสุด -> ทับชุดก่อนหน้า
 
+    # --- ตัดไฟล์ซ้ำ: ไฟล์ที่ชุดหลังมีอยู่แล้ว ชุดก่อนไม่ต้องลง (เหลือแค่เวอร์ชันสุดท้ายของแต่ละไฟล์) ---
+    local -A seen=()
+    local ri sf srel
+    for (( ri=${#roots[@]}-1; ri>=0; ri-- )); do
+        root="${roots[$ri]}"
+        while IFS= read -r -d '' sf; do
+            srel="${sf#"$root"/}"
+            if [ -n "${seen[$srel]+x}" ]; then rm -f "$sf"; else seen[$srel]=1; fi
+        done < <(find "$root" -type f -print0)
+    done
+    unset seen
+
+    # --- พื้นที่ที่ระบบต้องใช้จริง = ขนาดไฟล์ใหม่ที่เพิ่มขึ้นจากของเดิม (ไฟล์ที่ทับของเดิมนับเฉพาะส่วนต่าง) ---
+    local net_b=0 nsz osz
+    for root in "${roots[@]}"; do
+        while IFS= read -r -d '' sf; do
+            srel="${sf#"$root"/}"
+            case "$srel" in roms/*|boot/*) continue ;; esac
+            nsz=$(stat -c %s "$sf" 2>/dev/null || echo 0)
+            osz=0; [ -f "/$srel" ] && osz=$(stat -c %s "/$srel" 2>/dev/null || echo 0)
+            [ "$nsz" -gt "$osz" ] && net_b=$(( net_b + nsz - osz ))
+        done < <(find "$root" -type f -print0)
+    done
+    need_root=$(( net_b / 1048576 + 25 ))
+    echo "[space] net growth on system=$(( net_b / 1048576 ))MB need root>=${need_root}MB free root=$(avail_mb /)MB"
+    if [ "$(avail_mb /)" -lt "$need_root" ] 2>/dev/null; then
+        say "Freeing up system space... 52%"
+        reclaim_space
+    fi
+    if [ "$(avail_mb /)" -lt "$need_root" ] 2>/dev/null; then
+        say "Not enough free space on system (need ${need_root} MB, free $(avail_mb /) MB) - nothing was changed."
+        fail_exit
+    fi
+
     for root in "${roots[@]}"; do
         if [ -n "$(find "$root/boot" -type f 2>/dev/null | head -n 1)" ]; then
             if ! { touch /boot/.playos_w 2>/dev/null && rm -f /boot/.playos_w; }; then
@@ -613,7 +655,16 @@ run_update() {
     done
 
     # --- สำรองของเดิม แล้วคัดลอก (ทุกแพ็กเกจ แล้วค่อยทำขั้นตอนหลังติดตั้ง) ---
-    local bk_b=0 bk_mb need_bk
+    local bk_b=0 bk_mb need_bk bkb="/home/ark"
+    if [ -d /roms ] && touch /roms/.playos_w 2>/dev/null; then
+        rm -f /roms/.playos_w
+        case "$(stat -f -c %T /roms 2>/dev/null)" in
+            ext2/ext3|ext4|btrfs|xfs|f2fs)       # ระบบไฟล์ที่เก็บสิทธิ์ไฟล์ได้ -> ใช้ SD เก็บสำรองได้ ไม่กินพื้นที่ระบบ
+                [ "$(avail_mb /roms)" -gt "$(avail_mb /home/ark)" ] 2>/dev/null && bkb="/roms" ;;
+        esac
+    fi
+    BACKUP_DIR="$bkb/.playos_backup_261231"
+    echo "[backup] using $BACKUP_DIR"
     for root in "${roots[@]}"; do
         while IFS= read -r -d '' f; do
             rel="${f#"$root"/}"
@@ -623,10 +674,10 @@ run_update() {
     done
     bk_mb=$(( bk_b / 1048576 + 1 ))
     need_bk=$(( bk_mb + 10 ))
-    if [ "$(fs_id /)" = "$(fs_id /home/ark)" ]; then need_bk=$(( need_bk + need_root )); fi
-    echo "[space] backup=${bk_mb}MB need home>=${need_bk}MB free home=$(avail_mb /home/ark)MB"
-    if [ "$(avail_mb /home/ark)" -lt "$need_bk" ] 2>/dev/null; then
-        say "Not enough free space for backup (need ${need_bk} MB, free $(avail_mb /home/ark) MB) - nothing was changed."
+    if [ "$(fs_id /)" = "$(fs_id "$bkb")" ]; then need_bk=$(( need_bk + need_root )); fi
+    echo "[space] backup=${bk_mb}MB need home>=${need_bk}MB free backup disk=$(avail_mb "$bkb")MB"
+    if [ "$(avail_mb "$bkb")" -lt "$need_bk" ] 2>/dev/null; then
+        say "Not enough free space for backup (need ${need_bk} MB, free $(avail_mb "$bkb") MB) - nothing was changed."
         fail_exit
     fi
 
