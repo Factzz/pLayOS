@@ -5,19 +5,19 @@
 #  ตรวจรุ่นจาก VERSION ใน /opt/system/playos_info.cfg แล้วเลือกแพ็กเกจให้เอง:
 #     แท้   "4.0" / "4.0 B" / "4.0.x" / "4.1"      -> 4.2   build 261230  (PlayOS4.0-update261230.zip)
 #     X     "4.0(X)" / "4.0.x(X)" / "4.1(X)"       -> 4.2   build 261230  (PlayOS4.0.X.-update261230.zip)
-#     RG    "4.0 RG EDITION" / "4.1" / "4.2" RG    -> 4.2.1 build 261231  (PlayOS4.0RG-update261231.zip)
+#     RG    "4.0 RG EDITION" / "4.1" / "4.2" / "4.2.1" RG -> 4.2.2 build 261232  (ไม่มี zip: สคริปต์แพตช์ PortMaster ให้เองครั้งเดียว)
 #  ไม่อัปเดต (ยกเลิก ไม่แตะอะไรเลย): เวอร์ชันถึงเป้าหมายของรุ่นแล้ว, สาย 3.x และเวอร์ชัน/รุ่นอื่น
 #
 #  อัปเดตสะสม: ชุดก่อนหน้าที่เครื่องยังไม่มีจะถูกดึงตามไปในรอบเดียว ติดตั้งตามลำดับ:
 #     แท้     : 4.0.1 (tag "4.0B") -> 4.0.2 -> 4.0.3 -> 4.0.4 -> 4.1 -> 4.2
 #     X       : 4.0.2 -> 4.0.3 -> 4.1 -> 4.2
-#     RG      : 4.0.2 -> 4.0.3 -> 4.1 -> 4.2 -> 4.2.1   (4.0.1 และ 4.0.4 เป็นของรุ่นแท้เท่านั้น)
-#     ตัวอย่าง: RG 4.2 ได้แค่ 4.2.1 / แท้ 4.1 ได้แค่ 4.2
+#     RG      : 4.0.2 -> 4.0.3 -> 4.1 -> 4.2 -> 4.2.1 -> 4.2.2   (4.0.1 และ 4.0.4 เป็นของรุ่นแท้เท่านั้น)
+#     ตัวอย่าง: RG 4.2.1 ได้แค่ 4.2.2 / RG 4.2 ได้ 4.2.1 + 4.2.2 / แท้ 4.1 ได้แค่ 4.2
 #
 #  แพ็กเกจแต่ละชุดคัดลอกทับของเดิมแบบ atomic (ไม่ลบไฟล์อื่นในโฟลเดอร์)  ไม่แตะ EmulationStation
 #
 #  ความปลอดภัย: เช็กพื้นที่/สิทธิ์เขียน /boot ก่อน, สำรองไฟล์เดิมทุกไฟล์ที่จะถูกทับ
-#     เป็นไฟล์ .playos_backup_261231.tar ที่ /roms (SD) หรือ /home/ark แล้วแต่ที่ไหนว่างกว่า
+#     เป็นไฟล์ .playos_backup_261232.tar ที่ /roms (SD) หรือ /home/ark แล้วแต่ที่ไหนว่างกว่า
 #     ถ้าคัดลอกพลาด จะคืนของเดิมและลบไฟล์ใหม่ที่ใส่ไปแล้วให้เอง
 #
 # แถบหลอดบนหน้าจอ: บรรทัดที่ขึ้นต้นด้วย ">>" คือข้อความสถานะ
@@ -32,14 +32,22 @@ INFO_FILE="/opt/system/playos_info.cfg"
 CURRENT_VERSION_RAW=$(grep -m1 '^VERSION=' "$INFO_FILE" 2>/dev/null | cut -d'"' -f2)
 CURRENT_BUILD=$(grep -m1 '^BUILD=' "$INFO_FILE" 2>/dev/null | cut -d'"' -f2 | tr -cd '0-9')
 
-# ===== เป้าหมายของแต่ละรุ่น (ตั้งค่าตามรุ่นหลังตรวจเวอร์ชัน: แท้/X = 4.2 / RG = 4.2.1) =====
+# ===== เป้าหมายของแต่ละรุ่น (ตั้งค่าตามรุ่นหลังตรวจเวอร์ชัน: แท้/X = 4.2 / RG = 4.2.2) =====
 NEW_BASE_VERSION="4.2"
 NEW_BUILD=261230
 FINAL_URL=""; FINAL_NAMES=()
 
-# ===== 4.2.1 (เฉพาะ RG) =====
+# ===== 4.2.2 (เฉพาะ RG = ชุดสุดท้ายของ RG) : ไม่มี zip ให้โหลด =====
+# เป็นแค่สคริปต์แก้ครั้งเดียว (patch_pm_sdl ด้านล่าง) แล้วประทับเวอร์ชัน -- ไม่ต้องอัปโหลดอะไรบน Release
+P422_VERSION="4.2.2"
+P422_BUILD=261232
+
+# ===== 4.2.1 (เฉพาะ RG = ชุดกลางทาง) =====
+P421_VERSION="4.2.1"
+P421_BUILD=261231
 URL_P421="https://github.com/Factzz/pLayOS/releases/download/4.2.1"
 P421_NAMES_RG=("PlayOS4.0RG-update261231" "PlayOS4_0RG-update261231")
+P421_NAMES=()
 
 # ===== 4.2 (แท้/X = ชุดสุดท้าย, RG = ชุดกลางทาง) =====
 P42_VERSION="4.2"
@@ -60,7 +68,7 @@ P41_NAMES_X=("PlayOS4.0.X.-update261217" "PlayOS4_0_X_-update261217" "PlayOS4.0.
 P41_NAMES_RG=("PlayOS4.0RG-update261217" "PlayOS4_0RG-update261217")
 P41_NAMES=()
 VARIANT_LABEL="PLAY OS"
-CHAIN=0     # 1 = แท้ (ดึง 4.0.1-4.0.4 + 4.1) / 2 = X, RG (ดึง 4.0.2-4.0.3 + 4.1)
+CHAIN=0     # 1 = แท้ (ดึง 4.0.1-4.0.4 + 4.1) / 2 = X, RG (ดึง 4.0.2-4.0.3 + 4.1; RG ต่อด้วย 4.2 + 4.2.1)
 
 # รูปแบบเวอร์ชันของแต่ละรุ่น
 PATTERN_GENUINE='^4\.[012](\.[0-9]+)?([[:space:]\(_-]*B(ETA)?\)?)?$'
@@ -92,14 +100,14 @@ URL_P401="https://github.com/Factzz/pLayOS/releases/download/4.0B"
 P401_NAMES=("PlayOS4.0-update261203" "PlayOS4_0-update261203")
 GENUINE_PATTERN='^4\.0(\.[0-9]+)?([[:space:]\(_-]*B(ETA)?\)?)?$'   # "4.0", "4.0.1", "4.0 B", "4.0(B)" (ไม่รวม X / RG)
 
-BACKUP_DIR="/home/ark/.playos_backup_261231"
+BACKUP_DIR="/home/ark/.playos_backup_261232"
 ES_CFG="/etc/emulationstation/es_systems.cfg"
 OTG_DEST="/opt/system/Advanced/OTG_fix.sh"
 
 STAGE_DIR="/home/ark/.playos_stage"
 
 # ---------- log: รายละเอียดลงไฟล์ / หน้าจอแสดงแค่สถานะสั้นๆ ----------
-LOG_FILE="/home/ark/PLAYOS-update-261231.log"
+LOG_FILE="/home/ark/PLAYOS-update-261232.log"
 exec 3>&1
 exec >>"$LOG_FILE" 2>&1
 say() { echo ">> $*"; echo ">> $*" >&3; }
@@ -130,7 +138,7 @@ older_than() {  # older_than <ver> <build> : เครื่องนี้ย�
 VERSION_UC=$(echo "$CURRENT_VERSION_RAW" | tr '[:lower:]' '[:upper:]')
 VERSION_BASE=$(echo "$CURRENT_VERSION_RAW" | grep -oE '^[0-9]+(\.[0-9]+)*')
 VERSION_MM=$(echo "$VERSION_BASE" | cut -d. -f1,2)
-MODE="cancel"; NEED_P401=0; NEED_P402=0; NEED_P403=0; NEED_P404=0; NEED_P41=0; NEED_P42=0
+MODE="cancel"; NEED_P401=0; NEED_P402=0; NEED_P403=0; NEED_P404=0; NEED_P41=0; NEED_P42=0; NEED_P421=0
 
 # ---- ตรวจรุ่นจากสตริงเวอร์ชัน ----
 if [[ "$VERSION_UC" =~ $PATTERN_X ]]; then
@@ -138,7 +146,8 @@ if [[ "$VERSION_UC" =~ $PATTERN_X ]]; then
     FINAL_URL="$URL_P42"; FINAL_NAMES=("${P42_NAMES_X[@]}")
 elif [[ "$VERSION_UC" =~ $PATTERN_RG ]]; then
     VARIANT_LABEL="PLAY OS 4.x RG EDITION"; CHAIN=2; P41_NAMES=("${P41_NAMES_RG[@]}"); P42_NAMES=("${P42_NAMES_RG[@]}")
-    NEW_BASE_VERSION="4.2.1"; NEW_BUILD=261231; FINAL_URL="$URL_P421"; FINAL_NAMES=("${P421_NAMES_RG[@]}")
+    P421_NAMES=("${P421_NAMES_RG[@]}")
+    NEW_BASE_VERSION="$P422_VERSION"; NEW_BUILD=$P422_BUILD; FINAL_URL=""; FINAL_NAMES=()     # 4.2.2 ไม่มี zip
 elif [[ "$VERSION_UC" =~ $PATTERN_GENUINE ]]; then
     VARIANT_LABEL="PLAY OS 4.x"; CHAIN=1; P41_NAMES=("${P41_NAMES_GENUINE[@]}"); P42_NAMES=("${P42_NAMES_GENUINE[@]}")
     FINAL_URL="$URL_P42"; FINAL_NAMES=("${P42_NAMES_GENUINE[@]}")
@@ -155,8 +164,11 @@ elif ! older_than "$NEW_BASE_VERSION" "$NEW_BUILD"; then
 else
     MODE="go"
     # ---- ชุดก่อนหน้า: เครื่องที่ยังไม่มีชุดไหน -> ดึงตามไปด้วย ----
-    # 4.2 เป็นชุดกลางทางเฉพาะ RG (แท้/X ใช้ 4.2 เป็นชุดสุดท้ายอยู่แล้ว)
-    [ "$NEW_BASE_VERSION" = "4.2.1" ] && older_than "$P42_VERSION" "$P42_BUILD" && NEED_P42=1
+    # 4.2 และ 4.2.1 เป็นชุดกลางทางเฉพาะ RG (แท้/X ใช้ 4.2 เป็นชุดสุดท้ายอยู่แล้ว)
+    if [ "$NEW_BASE_VERSION" = "$P422_VERSION" ]; then
+        older_than "$P42_VERSION" "$P42_BUILD" && NEED_P42=1
+        older_than "$P421_VERSION" "$P421_BUILD" && NEED_P421=1
+    fi
     older_than "$P41_VERSION" "$P41_BUILD" && NEED_P41=1
     older_than "$P403_VERSION" "$P403_BUILD" && NEED_P403=1
     older_than "$P402_VERSION" "$P402_BUILD" && NEED_P402=1
@@ -170,7 +182,7 @@ if [ "$MODE" = "cancel" ]; then
     say "$CANCEL_MSG"
     sleep 3; exit 0
 fi
-echo "[mode] update $VARIANT_LABEL  need_4.0.1=$NEED_P401 need_4.0.2=$NEED_P402 need_4.0.3=$NEED_P403 need_4.0.4=$NEED_P404 need_4.1=$NEED_P41 need_4.2=$NEED_P42 -> $NEW_BASE_VERSION"
+echo "[mode] update $VARIANT_LABEL  need_4.0.1=$NEED_P401 need_4.0.2=$NEED_P402 need_4.0.3=$NEED_P403 need_4.0.4=$NEED_P404 need_4.1=$NEED_P41 need_4.2=$NEED_P42 need_4.2.1=$NEED_P421 -> $NEW_BASE_VERSION"
 
 
 # ---------- ฟังก์ชันร่วม ----------
@@ -507,8 +519,37 @@ unpack_pkg() {
     [ -n "$(find "$PKG_ROOT" -type f | head -n 1)" ]
 }
 
+# ---------- 4.2.2 (RG): แก้ "Argument list too long" ใน PortMaster control.txt ----------
+# ถ้า sdl_controllerconfig ใหญ่เกิน ~100KB (ฐานข้อมูลจอยทั้งไฟล์) Linux ปฏิเสธทุกคำสั่งที่รันต่อ
+# แทรกโค้ดจำกัดขนาดหลังบรรทัดที่อ่านไฟล์เข้าตัวแปร (สำรอง control.txt.bak ก่อนแก้, รันซ้ำไม่แทรกซ้ำ)
+patch_pm_sdl() {
+    local d f n blk TARGET_LINE MARK
+    TARGET_LINE='sdl_controllerconfig="$(< "${SDL_GAMECONTROLLERCONFIG_FILE}")"'
+    MARK='PATCH: limit sdl_controllerconfig'
+    blk="$(mktemp)"
+    cat > "$blk" <<'EOB'
+# --- PATCH: limit sdl_controllerconfig (Linux จำกัด 1 ตัวแปรไม่เกิน ~128KB) ---
+if [ "${#sdl_controllerconfig}" -gt 100000 ]; then
+  _pad="$(grep -o 'deviceName="[^"]*"' "${HOME}/.config/emulationstation/es_input.cfg" 2>/dev/null | head -n1 | cut -d'"' -f2)"
+  sdl_controllerconfig=""
+  [ -n "$_pad" ] && sdl_controllerconfig="$(grep -F -e "$_pad" "${SDL_GAMECONTROLLERCONFIG_FILE}" | head -n 20)"
+fi
+# --- END PATCH ---
+EOB
+    for d in ${PM_PATCH_DIRS:-/opt/system/Tools/PortMaster /roms/ports/PortMaster /roms2/ports/PortMaster}; do
+        f="$d/control.txt"
+        [ -f "$f" ] || { echo "[pm-patch] skip (no file): $f"; continue; }
+        if grep -q -F "$MARK" "$f"; then echo "[pm-patch] already patched: $f"; continue; fi
+        n="$(grep -n -F "$TARGET_LINE" "$f" | head -n1 | cut -d: -f1)"
+        if [ -z "$n" ]; then echo "[pm-patch] target line not found: $f (left untouched)"; continue; fi
+        [ -f "$f.bak" ] || cp -a "$f" "$f.bak"
+        sed -i "${n}r $blk" "$f" && echo "[pm-patch] patched: $f (after line $n)"
+    done
+    rm -f "$blk"
+}
+
 run_update() {
-    local zip401="" zip402="" zip403="" zip404="" zip41="" zip42="" zipfinal="" z roots=() root pct zip_mb=0 un_mb=0 need_stage need_root need_boot
+    local zip401="" zip402="" zip403="" zip404="" zip41="" zip42="" zip421="" zipfinal="" z roots=() root pct zip_mb=0 un_mb=0 need_stage need_root need_boot
     local f rel
 
     say "Preparing update files... 5%"
@@ -558,13 +599,21 @@ run_update() {
             fail_exit
         fi
     fi
-    if ! get_package "$FINAL_URL" zipfinal "${FINAL_NAMES[@]}"; then
-        say "FAILED: $NEW_BASE_VERSION package not found on server - nothing was changed."
-        fail_exit
+    if [ "$NEED_P421" = "1" ]; then
+        if ! get_package "$URL_P421" zip421 "${P421_NAMES[@]}"; then
+            say "FAILED: 4.2.1 package not found on server - nothing was changed."
+            fail_exit
+        fi
+    fi
+    if [ -n "$FINAL_URL" ]; then                      # ชุดสุดท้ายที่มี zip (4.2 แท้/X, ไม่ใช่ RG 4.2.2)
+        if ! get_package "$FINAL_URL" zipfinal "${FINAL_NAMES[@]}"; then
+            say "FAILED: $NEW_BASE_VERSION package not found on server - nothing was changed."
+            fail_exit
+        fi
     fi
 
     say "Verifying packages... 46%"
-    for z in $zip401 $zip402 $zip403 $zip404 $zip41 $zip42 $zipfinal; do
+    for z in $zip401 $zip402 $zip403 $zip404 $zip41 $zip42 $zip421 $zipfinal; do
         if ! unzip -tq "$z" >/dev/null 2>&1; then
             say "Update package is not a valid zip - nothing was changed."
             fail_exit
@@ -586,7 +635,7 @@ run_update() {
 
     # --- แตกแพ็กเกจใน stage ---
     say "Unpacking packages... 50%"
-    local root401="" root402="" root403="" root404="" root41="" root42="" rootfinal="" pkg_has_otg=0
+    local root401="" root402="" root403="" root404="" root41="" root42="" root421="" rootfinal="" pkg_has_otg=0
     if [ -n "$zip401" ]; then
         if ! unpack_pkg "$zip401" "$STAGE_DIR/p401"; then say "Failed to unpack 4.0.1 package - nothing was changed."; fail_exit; fi
         root401="$PKG_ROOT"; roots+=("$root401")
@@ -612,8 +661,14 @@ run_update() {
         if ! unpack_pkg "$zip42" "$STAGE_DIR/p42"; then say "Failed to unpack 4.2 package - nothing was changed."; fail_exit; fi
         root42="$PKG_ROOT"; roots+=("$root42")
     fi
-    if ! unpack_pkg "$zipfinal" "$STAGE_DIR/pfinal"; then say "Failed to unpack $NEW_BASE_VERSION package - nothing was changed."; fail_exit; fi
-    rootfinal="$PKG_ROOT"; roots+=("$rootfinal")      # ชุดสุดท้ายใส่ทีหลังสุด -> ทับชุดก่อนหน้า
+    if [ -n "$zip421" ]; then
+        if ! unpack_pkg "$zip421" "$STAGE_DIR/p421"; then say "Failed to unpack 4.2.1 package - nothing was changed."; fail_exit; fi
+        root421="$PKG_ROOT"; roots+=("$root421")
+    fi
+    if [ -n "$zipfinal" ]; then
+        if ! unpack_pkg "$zipfinal" "$STAGE_DIR/pfinal"; then say "Failed to unpack $NEW_BASE_VERSION package - nothing was changed."; fail_exit; fi
+        rootfinal="$PKG_ROOT"; roots+=("$rootfinal")  # ชุดสุดท้ายใส่ทีหลังสุด -> ทับชุดก่อนหน้า
+    fi
 
     # --- ตัดไฟล์ซ้ำ: ไฟล์ที่ชุดหลังมีอยู่แล้ว ชุดก่อนไม่ต้องลง (เหลือแค่เวอร์ชันสุดท้ายของแต่ละไฟล์) ---
     local -A seen=()
@@ -684,14 +739,14 @@ run_update() {
         rm -f /roms/.playos_w
         [ "$(avail_mb /roms)" -gt "$(avail_mb /home/ark)" ] 2>/dev/null && bkb="/roms"
     fi
-    BACKUP_TAR="$bkb/.playos_backup_261231.tar"
+    BACKUP_TAR="$bkb/.playos_backup_261232.tar"
     bk_mb=$(( bk_b / 1048576 + bk_n / 1000 + 2 ))
     need_bk=$(( bk_mb + 10 ))
     if [ "$(fs_id /)" = "$(fs_id "$bkb")" ]; then need_bk=$(( need_bk + need_root )); fi
     echo "[space] backup=${bk_mb}MB (${bk_n} files) need>=${need_bk}MB free on $bkb=$(avail_mb "$bkb")MB"
     if [ "$(avail_mb "$bkb")" -lt "$need_bk" ] 2>/dev/null; then
         rm -rf /home/ark/.playos_backup_* /roms/.playos_backup_* 2>/dev/null; sync      # ลบสำรองของรอบก่อนๆ แล้วเช็กใหม่
-        [ -d /roms ] && [ "$(avail_mb /roms)" -gt "$(avail_mb "$bkb")" ] 2>/dev/null && touch /roms/.playos_w 2>/dev/null && { rm -f /roms/.playos_w; bkb="/roms"; BACKUP_TAR="$bkb/.playos_backup_261231.tar"; }
+        [ -d /roms ] && [ "$(avail_mb /roms)" -gt "$(avail_mb "$bkb")" ] 2>/dev/null && touch /roms/.playos_w 2>/dev/null && { rm -f /roms/.playos_w; bkb="/roms"; BACKUP_TAR="$bkb/.playos_backup_261232.tar"; }
     fi
     if [ "$(avail_mb "$bkb")" -lt "$need_bk" ] 2>/dev/null; then
         say "Not enough free space for backup (need ${need_bk} MB, free $(avail_mb "$bkb") MB) - nothing was changed."
@@ -752,7 +807,7 @@ run_update() {
     for z in /opt/linapple/linapple /opt/mupen64plus/mupen64plus /opt/scummvm/scummvm /opt/solarus/solarus-run; do
         [ -f "$z" ] && chmod 755 "$z"
     done
-    # 4.1 / 4.2 / 4.2.1: DraStic / OldBits Hub (ไฟล์รันได้) + เจ้าของไฟล์
+    # 4.1 / 4.2 / 4.2.1 / 4.2.2: DraStic / OldBits Hub (ไฟล์รันได้) + เจ้าของไฟล์
     for z in /opt/drastic/drastic /opt/drastic/drastic.nearest /opt/drastic/drastic.bilinear /opt/drastic/drastic_hotkeys \
              /opt/oldbits-hub/lbhub /opt/oldbits-hub/intro/lbintro /opt/oldbits-hub/assets/r36_launcher.bash /opt/oldbits-hub/assets/lbreport.bash; do
         [ -f "$z" ] && chmod 755 "$z"
@@ -790,6 +845,12 @@ run_update() {
         systemctl daemon-reload 2>&1
         systemctl enable --now night-filter.timer 2>&1
         depmod -a 2>&1
+    fi
+
+    # ---- ขั้นตอนหลังติดตั้งของ 4.2.2 (RG): แพตช์ control.txt ของ PortMaster ----
+    if [ "$NEW_BASE_VERSION" = "$P422_VERSION" ]; then
+        say "Fixing PortMaster... 92%"
+        patch_pm_sdl
     fi
 
     # --- ประทับเวอร์ชัน (ท้ายสุด) : คงรูปแบบเดิม เช่น "4.0(X)" -> "4.0.2(X)" ---
