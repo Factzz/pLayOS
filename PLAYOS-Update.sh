@@ -17,7 +17,7 @@
 #  แพ็กเกจแต่ละชุดคัดลอกทับของเดิมแบบ atomic (ไม่ลบไฟล์อื่นในโฟลเดอร์)  ไม่แตะ EmulationStation
 #
 #  ความปลอดภัย: เช็กพื้นที่/สิทธิ์เขียน /boot ก่อน, สำรองไฟล์เดิมทุกไฟล์ที่จะถูกทับ
-#     ไว้ที่ /home/ark/.playos_backup_261231 (หรือ /roms ถ้าการ์ดเป็น ext4 และว่างกว่า)
+#     เป็นไฟล์ .playos_backup_261231.tar ที่ /roms (SD) หรือ /home/ark แล้วแต่ที่ไหนว่างกว่า
 #     ถ้าคัดลอกพลาด จะคืนของเดิมและลบไฟล์ใหม่ที่ใส่ไปแล้วให้เอง
 #
 # แถบหลอดบนหน้าจอ: บรรทัดที่ขึ้นต้นด้วย ">>" คือข้อความสถานะ
@@ -655,38 +655,50 @@ run_update() {
     done
 
     # --- สำรองของเดิม แล้วคัดลอก (ทุกแพ็กเกจ แล้วค่อยทำขั้นตอนหลังติดตั้ง) ---
-    local bk_b=0 bk_mb need_bk bkb="/home/ark"
-    if [ -d /roms ] && touch /roms/.playos_w 2>/dev/null; then
-        rm -f /roms/.playos_w
-        case "$(stat -f -c %T /roms 2>/dev/null)" in
-            ext2/ext3|ext4|btrfs|xfs|f2fs)       # ระบบไฟล์ที่เก็บสิทธิ์ไฟล์ได้ -> ใช้ SD เก็บสำรองได้ ไม่กินพื้นที่ระบบ
-                [ "$(avail_mb /roms)" -gt "$(avail_mb /home/ark)" ] 2>/dev/null && bkb="/roms" ;;
-        esac
-    fi
-    BACKUP_DIR="$bkb/.playos_backup_261231"
-    echo "[backup] using $BACKUP_DIR"
+    # สำรองของเดิมเป็นไฟล์ .tar เดียว (เก็บสิทธิ์ไฟล์ไว้ในตัว ใช้ได้แม้การ์ดเป็น exFAT/FAT) ไปไว้ที่ดิสก์ที่ว่างกว่า (มัก = SD /roms)
+    local bk_b=0 bk_mb bk_n=0 need_bk bkb="/home/ark" BK_LIST="$STAGE_DIR/backup.list"
+    : > "$BK_LIST"
     for root in "${roots[@]}"; do
         while IFS= read -r -d '' f; do
             rel="${f#"$root"/}"
             case "$rel" in roms/*) continue ;; esac
-            [ -f "/$rel" ] && bk_b=$(( bk_b + $(stat -c %s "/$rel") ))
+            if [ -f "/$rel" ]; then
+                bk_b=$(( bk_b + $(stat -c %s "/$rel" 2>/dev/null || echo 0) )); bk_n=$(( bk_n + 1 ))
+                printf '%s\0' "$rel" >> "$BK_LIST"
+            fi
         done < <(find "$root" -type f -print0)
     done
-    bk_mb=$(( bk_b / 1048576 + 1 ))
+    if [ "$NEED_P401" = "1" ] && [ -f "$ES_CFG" ]; then
+        printf '%s\0' "${ES_CFG#/}" >> "$BK_LIST"; bk_n=$(( bk_n + 1 )); bk_b=$(( bk_b + $(stat -c %s "$ES_CFG" 2>/dev/null || echo 0) ))
+    fi
+    if [ -d /roms ] && touch /roms/.playos_w 2>/dev/null; then
+        rm -f /roms/.playos_w
+        [ "$(avail_mb /roms)" -gt "$(avail_mb /home/ark)" ] 2>/dev/null && bkb="/roms"
+    fi
+    BACKUP_TAR="$bkb/.playos_backup_261231.tar"
+    bk_mb=$(( bk_b / 1048576 + bk_n / 1000 + 2 ))
     need_bk=$(( bk_mb + 10 ))
     if [ "$(fs_id /)" = "$(fs_id "$bkb")" ]; then need_bk=$(( need_bk + need_root )); fi
-    echo "[space] backup=${bk_mb}MB need home>=${need_bk}MB free backup disk=$(avail_mb "$bkb")MB"
+    echo "[space] backup=${bk_mb}MB (${bk_n} files) need>=${need_bk}MB free on $bkb=$(avail_mb "$bkb")MB"
+    if [ "$(avail_mb "$bkb")" -lt "$need_bk" ] 2>/dev/null; then
+        rm -rf /home/ark/.playos_backup_* /roms/.playos_backup_* 2>/dev/null; sync      # ลบสำรองของรอบก่อนๆ แล้วเช็กใหม่
+        [ -d /roms ] && [ "$(avail_mb /roms)" -gt "$(avail_mb "$bkb")" ] 2>/dev/null && touch /roms/.playos_w 2>/dev/null && { rm -f /roms/.playos_w; bkb="/roms"; BACKUP_TAR="$bkb/.playos_backup_261231.tar"; }
+    fi
     if [ "$(avail_mb "$bkb")" -lt "$need_bk" ] 2>/dev/null; then
         say "Not enough free space for backup (need ${need_bk} MB, free $(avail_mb "$bkb") MB) - nothing was changed."
         fail_exit
     fi
 
     say "Backing up current files... 56%"
-    rm -rf "$BACKUP_DIR"; mkdir -p "$BACKUP_DIR"
-    for root in "${roots[@]}"; do backup_existing "$root"; done
-    if [ "$NEED_P401" = "1" ] && [ -f "$ES_CFG" ]; then
-        mkdir -p "$BACKUP_DIR/etc/emulationstation" && cp -f "$ES_CFG" "$BACKUP_DIR/etc/emulationstation/es_systems.cfg"
+    rm -f "$BACKUP_TAR"
+    if [ "$bk_n" -gt 0 ]; then
+        if ! tar -C / -cpf "$BACKUP_TAR" --null -T "$BK_LIST"; then
+            rm -f "$BACKUP_TAR"
+            say "Backup failed - nothing was changed."
+            fail_exit
+        fi
     fi
+    echo "[backup] ${bk_n} file(s) -> $BACKUP_TAR ($(du -m "$BACKUP_TAR" 2>/dev/null | cut -f1)MB)"
 
     say "Installing update files... 62%"
     CREATED_LIST="$STAGE_DIR/created.list"; : > "$CREATED_LIST"; : > "$CREATED_LIST.dirs"
@@ -699,7 +711,7 @@ run_update() {
         say "Install failed - restoring previous files..."
         local cl="$CREATED_LIST" d
         CREATED_LIST=""
-        copy_tree "$BACKUP_DIR"                      # คืนไฟล์เดิมที่ถูกทับ
+        [ -f "$BACKUP_TAR" ] && tar -C / -xpf "$BACKUP_TAR"        # คืนไฟล์เดิมที่ถูกทับ
         while IFS= read -r -d '' d; do rm -f "$d"; done < "$cl"   # ลบไฟล์ใหม่ที่เพิ่งใส่
         if [ -f "$cl.dirs" ]; then                                  # ลบโฟลเดอร์ใหม่ที่ว่างเปล่า (ลูกก่อนพ่อ)
             sort -rz "$cl.dirs" | while IFS= read -r -d '' d; do rmdir "$d" 2>/dev/null; done
