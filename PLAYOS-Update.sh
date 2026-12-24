@@ -3,7 +3,8 @@
 # PLAY OS - OTA Update  (สคริปต์เดียว ตรวจรุ่นเอง / อัปเดตสะสม)
 #
 #  ตรวจรุ่นจาก VERSION ใน /opt/system/playos_info.cfg
-#  ทุกรุ่น (แท้ / X / RG) ปลายทางเดียวกัน: 4.5 build 270125  (PlayOS4.5-update270125.zip)
+#  แท้ / X -> 4.5 build 270125  (PlayOS4.5-update270125.zip)
+#  RG      -> 4.5.1 build 270126 (4.5 + ppsspp.zip + ppsspp-2021.zip จาก tag PPSSPPRG)
 #  ไม่อัปเดต (ยกเลิก ไม่แตะอะไรเลย): เป็น 4.5 แล้ว, สาย 3.x และเวอร์ชัน/รุ่นอื่น
 #
 #  อัปเดตสะสม: ชุดก่อนหน้าที่เครื่องยังไม่มีจะถูกดึงตามไปในรอบเดียว ติดตั้งตามลำดับ:
@@ -39,6 +40,15 @@ NEW_BUILD=270125
 FINAL_URL="https://github.com/Factzz/pLayOS/releases/download/4.5"
 FINAL_NAMES=("PlayOS4.5-update270125")
 WIPE_DIRS=("opt/apps" "opt/oldbits-hub")     # ลบของเดิมก่อนติดตั้ง (พาธนับจาก /)
+P45_VERSION="4.5"
+P45_BUILD=270125
+
+# ===== 4.5.1 (เฉพาะ RG = PPSSPP) =====
+P451_VERSION="4.5.1"
+P451_BUILD=270126
+URL_P451="https://github.com/Factzz/pLayOS/releases/download/PPSSPPRG"
+P451_NAMES=("ppsspp" "ppsspp-2021")      # zip มีโฟลเดอร์ชื่อเดียวกันข้างใน -> แตกลง /opt
+NEED_P45=0; NEED_P451=0
 
 # ===== 4.2.2 (เฉพาะ RG = ชุดกลางทาง) =====
 P422_VERSION="4.2.2"
@@ -156,6 +166,8 @@ elif [[ "$VERSION_UC" =~ $PATTERN_GENUINE ]]; then
     VARIANT_LABEL="PLAY OS 4.x"; CHAIN=1; P41_NAMES=("${P41_NAMES_GENUINE[@]}"); P42_NAMES=("${P42_NAMES_GENUINE[@]}")
 fi
 
+[ "$IS_RG" = "1" ] && { NEW_BASE_VERSION="$P451_VERSION"; NEW_BUILD=$P451_BUILD; }
+
 if [ -z "$VERSION_BASE" ]; then
     CANCEL_MSG="Cannot read current version (yours: UNKNOWN). Update canceled."
 elif [ "${VERSION_BASE%%.*}" != "4" ]; then
@@ -166,6 +178,9 @@ elif ! older_than "$NEW_BASE_VERSION" "$NEW_BUILD"; then
     CANCEL_MSG="Already up to date (v$VERSION_BASE, build $CURRENT_BUILD). Update canceled."
 else
     MODE="go"
+    older_than "$P45_VERSION" "$P45_BUILD" && NEED_P45=1
+    [ "$IS_RG" = "1" ] && NEED_P451=1
+    [ "$NEED_P45" = "1" ] || WIPE_DIRS=()      # เป็น 4.5 แล้ว ห้ามลบ opt/apps
     # ---- ชุดก่อนหน้า: เครื่องที่ยังไม่มีชุดไหน -> ดึงตามไปด้วย ----
     # 4.2.1 และ 4.2.2 เป็นชุดกลางทางเฉพาะ RG
     if [ "$IS_RG" = "1" ]; then
@@ -186,7 +201,7 @@ if [ "$MODE" = "cancel" ]; then
     say "$CANCEL_MSG"
     sleep 3; exit 0
 fi
-echo "[mode] update $VARIANT_LABEL  need_4.0.1=$NEED_P401 need_4.0.2=$NEED_P402 need_4.0.3=$NEED_P403 need_4.0.4=$NEED_P404 need_4.1=$NEED_P41 need_4.2=$NEED_P42 need_4.2.1=$NEED_P421 need_4.2.2=$NEED_P422 -> $NEW_BASE_VERSION"
+echo "[mode] update $VARIANT_LABEL  need_4.0.1=$NEED_P401 need_4.0.2=$NEED_P402 need_4.0.3=$NEED_P403 need_4.0.4=$NEED_P404 need_4.1=$NEED_P41 need_4.2=$NEED_P42 need_4.2.1=$NEED_P421 need_4.2.2=$NEED_P422 need_4.5=$NEED_P45 need_4.5.1=$NEED_P451 -> $NEW_BASE_VERSION"
 
 
 # ---------- ฟังก์ชันร่วม ----------
@@ -615,13 +630,25 @@ run_update() {
             fail_exit
         fi
     fi
-    if ! get_package "$FINAL_URL" zipfinal "${FINAL_NAMES[@]}"; then
-        say "FAILED: $NEW_BASE_VERSION package not found on server - nothing was changed."
-        fail_exit
+    if [ "$NEED_P45" = "1" ]; then
+        if ! get_package "$FINAL_URL" zipfinal "${FINAL_NAMES[@]}"; then
+            say "FAILED: 4.5 package not found on server - nothing was changed."
+            fail_exit
+        fi
+    fi
+    local zips451=() n451
+    if [ "$NEED_P451" = "1" ]; then
+        for n451 in "${P451_NAMES[@]}"; do
+            if ! fetch_pkg "$URL_P451" "$n451" optional; then
+                say "FAILED: $n451.zip not found on server - nothing was changed."
+                fail_exit
+            fi
+            zips451+=("$STAGE_DIR/$n451.zip")
+        done
     fi
 
     say "Verifying packages... 46%"
-    for z in $zip401 $zip402 $zip403 $zip404 $zip41 $zip42 $zip421 $zip422 $zipfinal; do
+    for z in $zip401 $zip402 $zip403 $zip404 $zip41 $zip42 $zip421 $zip422 $zipfinal "${zips451[@]}"; do
         if ! unzip -tq "$z" >/dev/null 2>&1; then
             say "Update package is not a valid zip - nothing was changed."
             fail_exit
@@ -682,15 +709,25 @@ run_update() {
         rootfinal="$PKG_ROOT"; roots+=("$rootfinal")  # ชุดสุดท้ายใส่ทีหลังสุด -> ทับชุดก่อนหน้า
     fi
 
+    # --- PPSSPP: แตกลง opt/ โดยคงโฟลเดอร์ชั้นนอกไว้ (ห้ามใช้ unpack_pkg) ---
+    if [ "$NEED_P451" = "1" ]; then
+        mkdir -p "$STAGE_DIR/p451/opt"
+        for z in "${zips451[@]}"; do
+            if ! unzip -q -o "$z" -d "$STAGE_DIR/p451/opt"; then say "Failed to unpack PPSSPP - nothing was changed."; fail_exit; fi
+            rm -f "$z"
+        done
+        roots+=("$STAGE_DIR/p451")
+    fi
+
     # --- opt/apps และ oldbits-hub: ชุด 4.5 ต้องมี opt/apps จริงก่อนจะยอมลบของเดิม ---
-    if [ -z "$(find "$rootfinal/opt/apps" -type f 2>/dev/null | head -n 1)" ]; then
+    if [ "$NEED_P45" = "1" ] && [ -z "$(find "$rootfinal/opt/apps" -type f 2>/dev/null | head -n 1)" ]; then
         say "4.5 package has no opt/apps - nothing was changed."
         fail_exit
     fi
     local wd
     for root in "${roots[@]}"; do
         rm -rf "$root/opt/oldbits-hub"
-        [ "$root" = "$rootfinal" ] || rm -rf "$root/opt/apps"     # apps เอาจากชุด 4.5 เท่านั้น
+        [ "$NEED_P45" != "1" ] || [ "$root" = "$rootfinal" ] || rm -rf "$root/opt/apps"     # apps เอาจากชุด 4.5 เท่านั้น
     done
 
     # --- ตัดไฟล์ซ้ำ: ไฟล์ที่ชุดหลังมีอยู่แล้ว ชุดก่อนไม่ต้องลง (เหลือแค่เวอร์ชันสุดท้ายของแต่ละไฟล์) ---
@@ -845,6 +882,10 @@ run_update() {
     fi
     # 4.0.4: ไฟล์รันได้ในแพ็กเกจเป็นสิทธิ์ 644 ต้องเติมสิทธิ์รันเอง
     for z in /opt/linapple/linapple /opt/mupen64plus/mupen64plus /opt/scummvm/scummvm /opt/solarus/solarus-run; do
+        [ -f "$z" ] && chmod 755 "$z"
+    done
+    # 4.5.1 (RG): PPSSPP ต้องมีสิทธิ์รัน
+    for z in /opt/ppsspp/PPSSPPSDL /opt/ppsspp-2021/PPSSPPSDL; do
         [ -f "$z" ] && chmod 755 "$z"
     done
     # 4.1 ขึ้นไป: DraStic (ไฟล์รันได้) + เจ้าของไฟล์
