@@ -1213,13 +1213,13 @@ mr.oninput=meter;meter();
     return{
     sub:rg?"PlayOS 4.0 ทุกรุ่นเปิดให้ดาวน์โหลดแล้ว":v4?"PlayOS 4.0 เปิดให้ดาวน์โหลดแล้ว ส่วน RG Edition และ TrimUI Brick Pro เปิด 1 ธันวาคม":"PlayOS 4.0 เปิดให้ดาวน์โหลด 29 ตุลาคม ระหว่างนี้ดาวน์โหลด PlayOS 3.0 หรือ PlayOS-X ได้เลย",
     cards:[
-      v4?{t:"PlayOS 4.0",p:"สำหรับ R36S แท้",u:U.os4,on:1,b:"ดาวน์โหลด"}:{t:"PlayOS 3.0 (3.0.5)",p:"สำหรับ R36S แท้",u:U.os3,on:1,b:"ดาวน์โหลด"},
-      v4?{t:"PlayOS-X 4.0",p:"สำหรับเครื่องโคลน",u:U.x4,on:1,b:"ดาวน์โหลด"}:{t:"PlayOS-X (3.0.5 X)",p:"สำหรับเครื่องโคลน",u:U.x3,on:1,b:"ดาวน์โหลด"},
-      rg?{t:"PlayOS 4.0 RG 52 MINI",p:"สำหรับ RG 52 MINI",u:U.rg52,on:1,b:"ดาวน์โหลด"}:soon(["PlayOS 4.0 RG 52 MINI",""]),
-      rg?{t:"PlayOS 4.0 RG 43",p:"สำหรับ RG 43",u:U.rg43,on:1,b:"ดาวน์โหลด"}:soon(["PlayOS 4.0 RG 43",""]),
-      rg?{t:"PlayOS 4.1 TrimUI Brick Pro",p:"สำหรับ TrimUI Brick Pro (เฟิร์มแวร์ 1.1.1 / 1.1.2)",u:U.brick,on:1,b:"ดาวน์โหลด",k:"brick"}:soon(["PlayOS 4.1 TrimUI Brick Pro","brick"])],
-    next:rg?"":v4?"PlayOS 4.0 RG Edition และ TrimUI Brick Pro เปิดให้ดาวน์โหลดอีก "+left(T2,n)+" วัน (1 ธันวาคม)":"PlayOS 4.0 และ PlayOS-X 4.0 เปิดให้ดาวน์โหลดอีก "+left(T1,n)+" วัน (29 ตุลาคม)",
-    hero:rg?"":v4?"PlayOS 4.0 RG Edition และ TrimUI Brick Pro เปิด 1 ธันวาคม":"PlayOS 4.0 เปิดให้ดาวน์โหลด 29 ตุลาคม"}}
+      v4?{t:"PlayOS 4.5",p:"สำหรับ R36S แท้",u:U.os4,on:1,b:"ดาวน์โหลด"}:{t:"PlayOS 3.0 (3.0.5)",p:"สำหรับ R36S แท้",u:U.os3,on:1,b:"ดาวน์โหลด"},
+      v4?{t:"PlayOS-X 4.5",p:"สำหรับเครื่องโคลน",u:U.x4,on:1,b:"ดาวน์โหลด"}:{t:"PlayOS-X (3.0.5 X)",p:"สำหรับเครื่องโคลน",u:U.x3,on:1,b:"ดาวน์โหลด"},
+      rg?{t:"PlayOS 4.5 RG 52 MINI",p:"สำหรับ RG 52 MINI",u:U.rg52,on:1,b:"ดาวน์โหลด"}:soon(["PlayOS 4.5 RG 52 MINI",""]),
+      rg?{t:"PlayOS 4.5 RG 43",p:"สำหรับ RG 43",u:U.rg43,on:1,b:"ดาวน์โหลด"}:soon(["PlayOS 4.5 RG 43",""]),
+      rg?{t:"PlayOS 4.5 TrimUI Brick Pro",p:"สำหรับ TrimUI Brick Pro (เฟิร์มแวร์ 1.1.1 / 1.1.2)",u:U.brick,on:1,b:"ดาวน์โหลด",k:"brick"}:soon(["PlayOS 4.5 TrimUI Brick Pro","brick"])],
+    next:rg?"":v4?"PlayOS 4.5 RG Edition และ TrimUI Brick Pro เปิดให้ดาวน์โหลดอีก "+left(T2,n)+" วัน (1 ธันวาคม)":"PlayOS 4.5 และ PlayOS-X 4.5 เปิดให้ดาวน์โหลดอีก "+left(T1,n)+" วัน (29 ตุลาคม)",
+    hero:rg?"":v4?"PlayOS 4.5 RG Edition และ TrimUI Brick Pro เปิด 1 ธันวาคม":"PlayOS 4.5 เปิดให้ดาวน์โหลด 29 ตุลาคม"}}
   window.__dlState=state;
   function render(){const st=state(Date.now());
     document.getElementById("dlSub").textContent=st.sub;
