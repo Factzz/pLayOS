@@ -1,8 +1,8 @@
 #!/bin/sh
-# PLAYOS BRICK-Update.sh  -  OTA for release 4.5 BRICK
+# PLAYOS BRICK-Update.sh  -  OTA for release 4.5.2 BRICK
 # Package: MinUI.zip = the full system package. This script only downloads and verifies it, then puts it
 # in the SD card root. The updater already on the card (.tmp_update/tg5040.sh) installs it on the next
-# boot, deletes the zip, and the package itself writes VERSION="4.5.0" to .userdata/shared/playos_brick.cfg
+# boot, deletes the zip, and the package itself writes VERSION="4.5.2" to .userdata/shared/playos_brick.cfg
 #
 # Contract with playfe (Settings -> Device -> System update):
 #   * playfe downloads this file over HTTPS, runs it with `sh` as root, and shows every line that contains ">>"
@@ -10,10 +10,10 @@
 #   * exit code 0 (or 187) = success -> playfe offers to restart; anything else = "Update failed"
 set -e
 SD="${SDCARD_PATH:-/mnt/SDCARD}"
-URL="${PLAYOS_UPDATE_URL:-https://github.com/Factzz/pLayOS/releases/download/4.5/MinUI.zip}"
-NEWVER="4.5.0"
-NEWBUILD=20270125
-SIZE=465056774                      # size of MinUI.zip in bytes, only used for the progress bar
+URL="${PLAYOS_UPDATE_URL:-https://github.com/Factzz/pLayOS/releases/download/4.5.2/MinUI.zip}"
+NEWVER="4.5.2"
+NEWBUILD=20270127
+SIZE=465065591                      # size of MinUI.zip in bytes, only used for the progress bar
 NEED_KB=1600000                     # free space: the zip (~450 MB) + unpacking at boot (~1 GB)
 PART="$SD/.playos_update.part"      # never named MinUI.zip until it is complete and verified
 CFG="$SD/.userdata/shared/playos_brick.cfg"
